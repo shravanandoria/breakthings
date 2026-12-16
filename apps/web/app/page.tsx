@@ -3,25 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@workspace/ui/components/button"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@workspace/ui/components/accordion"
-import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { Badge } from "@workspace/ui/components/badge"
 import { Card } from "@workspace/ui/components/card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 import { Input } from "@workspace/ui/components/input"
-import { Label } from "@workspace/ui/components/label"
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group"
-import { ToggleGroup, ToggleGroupItem } from "@workspace/ui/components/toggle-group"
+import { Progress } from "@workspace/ui/components/progress"
+import { RadioGroup } from "@workspace/ui/components/radio-group"
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
-  Check,
-  ChevronDown,
   Clock3,
-  Compass,
   Layers3,
-  Menu,
   MessageSquareText,
   Play,
   Plus,
@@ -30,15 +24,16 @@ import {
   TrendingUp,
   X,
 } from "lucide-react"
-import { CourseCard } from "@/components/course-card"
+import { AppHeader, ProfileAvatar, type AppView } from "@/components/app-header"
+import { CourseCard, StartCourseCard } from "@/components/course-card"
 import { CourseWorkspace } from "@/components/course-workspace"
-import { SectionHeading, TextActionButton } from "@/components/learning-ui"
+import { AnswerOption, InfoCard, PageHeading, SectionHeading, TextActionButton } from "@/components/learning-ui"
 import { courseTitle, learningApi, requestError, stageLabel, type CourseRequest, type CourseSummary } from "@/lib/learning-api"
 import type { Course, Module } from "@/lib/learning-types"
 
 const starterModules = (topic: string, goal = "a practical project"): Module[] => [
   {
-    title: `01 · The ${topic} landscape`,
+    title: `The ${topic} landscape`,
     lessons: [
       { title: `What ${topic} is (and what it isn't)`, duration: "8 min", kind: "Read", detail: `Build a clear mental model of ${topic}, where it fits in modern software, and the problems it is best suited to solve.` },
       { title: "Map the moving parts", duration: "12 min", kind: "Watch", detail: "Walk through the core concepts and see how the pieces connect in a small, real world example." },
@@ -46,14 +41,14 @@ const starterModules = (topic: string, goal = "a practical project"): Module[] =
     ],
   },
   {
-    title: "02 · Build your foundations",
+    title: "Build your foundations",
     lessons: [
       { title: "Set up a practical workspace", duration: "15 min", kind: "Build", detail: "Get a lightweight development environment ready and follow along with a guided first exercise." },
       { title: "Your first working example", duration: "20 min", kind: "Build", detail: "Put the essential ideas into practice with a small project designed around your current level." },
     ],
   },
   {
-    title: `03 · Apply ${topic} to your goal`,
+    title: `Apply ${topic} to your goal`,
     lessons: [
       { title: `Plan for ${goal.toLowerCase()}`, duration: "18 min", kind: "Project", detail: `Turn your goal of ${goal.toLowerCase()} into a practical project plan, with tradeoffs and a clear definition of done.` },
       { title: "Finish and review your project", duration: "10 min", kind: "Review", detail: "Review your work, identify the next skill to strengthen, and capture a project you can share." },
@@ -70,14 +65,13 @@ const exploreSeeds: { id: number; topic: string; description: string }[] = [
   { id: 106, topic: "System Design", description: "Practice designing scalable systems and explaining your tradeoffs." },
 ]
 
-const exploreCourses: Course[] = exploreSeeds.map(({ id, topic, description }) => ({
+const exploreCourses: Omit<Course, "progress">[] = exploreSeeds.map(({ id, topic, description }) => ({
   id,
   title: topic,
   topic,
   description,
   level: "Beginner friendly",
   duration: "4 weeks",
-  progress: 0,
   accent: "blue",
   goal: "Build practical skills",
   startingPoint: "I know the basics",
@@ -94,6 +88,13 @@ const questions = [
   { label: "How much time can you make each week?", sub: "Your plan will fit around your real schedule.", options: ["1–2 hours", "3–5 hours", "6+ hours"] },
 ]
 
+const pageHeadings = {
+  learn: { title: "Make your next skill yours.", description: "Tell us what you want to learn. We'll meet you where you are." },
+  paths: { title: "Your learning paths", description: "Pick up where you left off." },
+  explore: { title: "Explore courses", description: "Start with a course path, then make it your own." },
+  profile: { title: "Your profile", description: "Your learning goals and course activity." },
+} satisfies Record<AppView, { title: string; description: string }>
+
 export default function Page() {
   const [courses, setCourses] = useState<CourseSummary[]>([])
   const [listRequest, setListRequest] = useState(0)
@@ -108,12 +109,12 @@ export default function Page() {
   const [openLesson, setOpenLesson] = useState("")
   const [notice, setNotice] = useState("")
   const [creating, setCreating] = useState(false)
-  const [mobileMenu, setMobileMenu] = useState(false)
-  const [view, setView] = useState<"learn" | "paths" | "explore" | "profile">("learn")
+  const [view, setView] = useState<AppView>("learn")
   const creation = useRef<{ body: string; key: string } | null>(null)
   const creationInFlight = useRef(false)
   const selectedCourse = courses.find((course) => course.id === activeCourse) ?? courses[0]
   const preview = exploreCourses.find((course) => course.id === previewId) ?? exploreCourses[0]!
+  const question = questions[step - 1]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -146,6 +147,12 @@ export default function Page() {
     if (creationInFlight.current) return
     setStep(0)
     setNotice("")
+  }
+
+  function navigate(nextView: AppView) {
+    setView(nextView)
+    closeQuestions()
+    window.scrollTo({ top: 0 })
   }
 
   function beginQuestions(value = topic) {
@@ -200,85 +207,66 @@ export default function Page() {
     setPreviewId(id)
     setOpenModule(0)
     setOpenLesson("")
+    window.requestAnimationFrame(() => {
+      const previewPanel = document.getElementById("course-preview")
+      previewPanel?.focus({ preventScroll: true })
+      previewPanel?.scrollIntoView({ block: "start", behavior: "instant" })
+    })
   }
 
-  function startFromPreview(course: Course) {
+  function startFromPreview(courseTopic: string) {
     setView("learn")
-    beginQuestions(course.topic)
+    window.scrollTo({ top: 0 })
+    beginQuestions(courseTopic)
   }
 
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#top" aria-label="Breakthings home" onClick={() => { setView("learn"); closeQuestions() }}>
-          <span className="brand-mark"><Layers3 size={19} strokeWidth={2.4} /></span>
-          <span>breakthings<span className="brand-period">.</span></span>
-        </a>
-        <Button className="mobile-menu-button" variant="outline" size="icon" aria-label="Toggle navigation" onClick={() => setMobileMenu(!mobileMenu)}>{mobileMenu ? <X size={20} /> : <Menu size={20} />}</Button>
-        <ToggleGroup value={[view === "profile" ? "learn" : view]} multiple={false} spacing={0} onValueChange={(value) => {
-          const nextView = (value[0] ?? (view === "profile" ? "learn" : view)) as "learn" | "paths" | "explore"
-          setView(nextView)
-          setMobileMenu(false)
-          closeQuestions()
-        }} className={`main-nav main-nav-list ${mobileMenu ? "nav-open" : ""}`} aria-label="Main navigation">
-          <ToggleGroupItem value="learn" className="nav-item" data-active={(view === "profile" ? "learn" : view) === "learn" ? "true" : undefined}><Sparkles size={16} /> Create a course</ToggleGroupItem>
-          <ToggleGroupItem value="paths" className="nav-item" data-active={(view === "profile" ? "learn" : view) === "paths" ? "true" : undefined}><BookOpen size={17} /> My paths <Badge variant="secondary" className="nav-count">{courses.length}</Badge></ToggleGroupItem>
-          <ToggleGroupItem value="explore" className="nav-item" data-active={view === "explore" ? "true" : undefined}><Compass size={17} /> Explore</ToggleGroupItem>
-        </ToggleGroup>
-        <div className="topbar-right">
-          <Button className="profile profile-button" variant="ghost" onClick={() => { setView("profile"); setMobileMenu(false); closeQuestions() }} aria-label="Open profile"><Avatar className="profile-avatar"><AvatarFallback>S</AvatarFallback></Avatar><span className="profile-name">Shravan</span><ChevronDown size={14} /></Button>
-        </div>
-      </header>
+    <div className="app-shell">
+      <AppHeader view={view} courseCount={courses.length} onNavigate={navigate} />
 
-      <div className="page-wrap" id="top">
-        <section className="welcome-row">
-          <div>
-            <div className="eyebrow"><span className="eyebrow-dot" /> YOUR LEARNING SPACE</div>
-            <h1>{view === "paths" ? "Your learning paths" : view === "explore" ? "Explore courses" : view === "profile" ? "Your profile" : "Make your next skill yours."}</h1>
-            <p className="welcome-copy">{view === "paths" ? "Pick up where you left off." : view === "explore" ? "Start with a course path, then make it your own." : view === "profile" ? "Your learning goals and course activity." : "Tell us what you want to learn. We'll meet you where you are."}</p>
-          </div>
-        </section>
+      <main className="page-container page-wrap">
+        <PageHeading {...pageHeadings[view]} />
 
-        {view === "learn" && <section className="prompt-panel">
+        {view === "learn" && <Card className="prompt-panel">
           <div className="prompt-main">
-            <div className="prompt-label"><Sparkles size={15} /> YOUR NEXT DEEP DIVE</div>
-            <h2>What do you want to get good at?</h2>
-            <p>Describe a learning goal or paste a YouTube playlist or Udemy course link.</p>
+            <SectionHeading title="What do you want to get good at?" description="Describe a learning goal or paste a YouTube playlist or Udemy course link." />
             <form className="prompt-form" onSubmit={(event) => { event.preventDefault(); beginQuestions() }}>
-              <MessageSquareText size={19} className="prompt-icon" />
-              <Input id="course-goal" aria-label="Learning goal or course link" value={topic} maxLength={3000} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. Learn React hooks by building a search form" />
-              <Button type="submit" className="primary-button">Build my path <ArrowRight size={16} /></Button>
+              <div className="prompt-input">
+                <MessageSquareText className="prompt-icon" size={18} aria-hidden="true" />
+                <Input id="course-goal" aria-label="Learning goal or course link"
+                  aria-invalid={Boolean(notice && !step)} aria-describedby={notice && !step ? "goal-error" : undefined}
+                  value={topic} maxLength={3000} onChange={(event) => { setTopic(event.target.value); setNotice("") }}
+                  placeholder="e.g. Learn React hooks by building a search form" />
+              </div>
+              <Button type="submit" size="lg">Build my path <ArrowRight /></Button>
             </form>
+            {notice && !step && <p className="inline-notice" id="goal-error" role="alert">{notice}</p>}
             <div className="prompt-suggestions"><span>Try</span>{promptIdeas.map((idea) => <Button key={idea} variant="outline" size="sm" onClick={() => beginQuestions(idea)}>{idea}<ArrowUpRight size={12} /></Button>)}</div>
           </div>
-          <div className="prompt-aside">
-            <div className="orbit-icon"><Target size={27} strokeWidth={1.5} /></div>
-            <span className="aside-kicker">BUILT AROUND YOU</span>
-            <b>Your goals.<br />Your pace. Your path.</b>
-            <span className="aside-caption">A few quick questions help us make it yours.</span>
-            <div className="aside-rule"><span /></div>
-            <div className="aside-meta"><span><Check size={13} /> No two paths alike</span><span><Clock3 size={13} /> Learn in small steps</span></div>
-          </div>
-        </section>}
+          <aside className="prompt-aside" aria-label="Course personalization">
+            <span className="info-card-icon tone-lime"><Target size={22} /></span>
+            <h3>Your goals. Your pace.</h3>
+            <p>A few quick questions help us tailor your course to your skill level and schedule.</p>
+          </aside>
+        </Card>}
 
-        {view !== "profile" && <div className={`content-grid ${view === "paths" ? "content-grid-paths" : ""}`}>
+        {view !== "profile" && <div className="content-grid">
           <section className="courses-section">
             {view === "paths" && selectedCourse && <CourseWorkspace key={selectedCourse.id} summary={selectedCourse} onUpdate={updateCourse} />}
 
             <SectionHeading
-              eyebrow={view === "explore" ? "COURSE IDEAS" : "PICK UP WHERE YOU LEFT OFF"}
-              title={view === "explore" ? "Popular courses" : "Your learning paths"}
-              action={<TextActionButton onClick={() => setView(view === "paths" ? "explore" : "paths")}>{view === "paths" ? "Explore courses" : "View my paths"}<ArrowRight size={15} /></TextActionButton>}
+              title={view === "explore" ? "Popular courses" : view === "paths" ? "Saved courses" : "Your learning paths"}
+              action={<TextActionButton onClick={() => navigate(view === "paths" ? "explore" : "paths")}>{view === "paths" ? "Explore courses" : "View my paths"}<ArrowRight /></TextActionButton>}
             />
 
             <div className="course-list">
               {view === "explore" ? exploreCourses.map((course) => (
                 <CourseCard key={course.id} course={course} selected={course.id === preview.id}
-                  onSelect={() => selectPreview(course.id)} onSave={() => startFromPreview(course)}
+                  onSelect={() => selectPreview(course.id)} onSave={() => startFromPreview(course.topic)}
                   saveLabel={`Build a path for ${course.title}`} />
               )) : (
                 <>
-                  {listLoading && <p className="course-list-message" role="status">Loading your paths?</p>}
+                  {listLoading && <p className="course-list-message" role="status">Loading your paths…</p>}
                   {listError && <div className="course-list-message"><p role="alert">{listError}</p><Button variant="outline" onClick={reloadCourses}>Reload paths</Button></div>}
                   {!listLoading && !listError && courses.length === 0 && <p className="course-list-message">Your courses will appear here after you create them.</p>}
                   {courses.map((course) => (
@@ -289,28 +277,21 @@ export default function Page() {
                       duration: course.module_count ? `${course.module_count} modules` : undefined,
                       progress: course.progress,
                       accent: "lime",
-                    }} selected={view === "paths" && course.id === selectedCourse?.id} onSelect={() => {
+                    }} selected={view === "paths" ? course.id === selectedCourse?.id : undefined} onSelect={() => {
                       setActiveCourse(course.id)
-                      setView("paths")
-                      window.scrollTo({ top: 0, behavior: "smooth" })
+                      navigate("paths")
                     }} />
                   ))}
-                  <Button variant="outline" className="add-course-card" onClick={() => {
-                    setView("learn")
+                  <StartCourseCard onClick={() => {
+                    navigate("learn")
                     window.requestAnimationFrame(() => document.getElementById("course-goal")?.focus())
-                  }}>
-                    <span className="add-circle"><Plus size={19} /></span>
-                    <span><b>Start something new</b><small>Build a path for another skill</small></span>
-                    <ArrowUpRight size={16} className="add-arrow" />
-                  </Button>
+                  }} />
                 </>
               )}
             </div>
 
-            {view === "explore" && <Card className="detail-panel">
-              <div className="detail-heading">
-                <div><span className="section-kicker">COURSE PREVIEW</span><h2>{preview.title}</h2><p>{preview.description}</p></div>
-              </div>
+            {view === "explore" && <Card className="panel course-preview" id="course-preview" role="region" aria-label="Course preview" tabIndex={-1}>
+              <SectionHeading eyebrow="Course preview" title={preview.title} description={preview.description} />
               <div className="course-facts"><span><Layers3 size={14} />{preview.modules.length} modules</span><span><Clock3 size={14} />{preview.duration}</span><span><TrendingUp size={14} />{preview.level}</span></div>
               <Accordion className="modules-list" value={openModule >= 0 ? [String(openModule)] : []}
                 onValueChange={(value) => setOpenModule(value.length ? Number(value[0]) : -1)}>
@@ -337,56 +318,66 @@ export default function Page() {
                   </AccordionItem>
                 ))}
               </Accordion>
-              <Button className="continue-button" onClick={() => startFromPreview(preview)}><Plus size={15} /> Build a path for this topic</Button>
+              <Button className="panel-action" size="lg" onClick={() => startFromPreview(preview.topic)}><Plus /> Build a path for this topic</Button>
             </Card>}
           </section>
 
           <aside className="right-rail">
-            {view === "paths" && selectedCourse && <Card className="rail-card goal-card">
-              <div className="rail-title"><span className="rail-icon goal-icon"><Sparkles size={17} /></span><span>YOUR LEARNING PLAN</span></div>
-              <h3>{selectedCourse.goal || courseTitle(selectedCourse)}</h3>
-              <div className="weekly-progress">
-                <span className="weekly-progress-head"><b>Stage</b><span>{stageLabel[selectedCourse.stage]}</span></span>
-                <span className="weekly-progress-head"><b>Course progress</b><span>{selectedCourse.progress}%</span></span>
-              </div>
-            </Card>}
-            <Card className="rail-card insight-card"><div className="rail-title"><span className="rail-icon insight-icon"><BookOpen size={17} /></span><span>HOW YOUR COURSE WORKS</span></div><p className="rail-description">Your skill check sets the starting point. Lessons combine worked examples, hands-on practice, and a check to guide what comes next.</p>{view !== "explore" && <Button className="rail-link" variant="ghost" onClick={() => setView("explore")}>Browse course ideas <ArrowRight size={14} /></Button>}</Card>
+            {view === "paths" && selectedCourse && <InfoCard title="Your learning plan" icon={<Sparkles size={18} />}>
+              <p>{selectedCourse.goal || courseTitle(selectedCourse)}</p>
+              <dl className="facts-list">
+                <div><dt>Stage</dt><dd>{stageLabel[selectedCourse.stage]}</dd></div>
+                <div><dt>Course progress</dt><dd>{selectedCourse.progress}%</dd></div>
+              </dl>
+            </InfoCard>}
+            <InfoCard title="How your course works" icon={<BookOpen size={18} />} tone="blue">
+              <p>Your skill check sets the starting point. Lessons combine worked examples, hands-on practice, and a check to guide what comes next.</p>
+              {view !== "explore" && <TextActionButton onClick={() => navigate("explore")}>Browse course ideas <ArrowRight /></TextActionButton>}
+            </InfoCard>
           </aside>
         </div>}
 
-        {view === "profile" && <Card className="detail-panel profile-panel">
-          <div className="profile-summary"><Avatar className="profile-avatar profile-avatar-large"><AvatarFallback>S</AvatarFallback></Avatar><div><h2>Shravan</h2><p>Learning profile</p></div></div>
-          {listError ? <div className="course-list-message"><p role="alert">{listError}</p><Button variant="outline" onClick={reloadCourses}>Reload paths</Button></div>
-            : listLoading ? <p className="course-list-message" role="status">Loading your paths?</p>
-              : <div className="profile-facts"><div><span>Courses</span><b>{courses.length} in your paths</b></div><div><span>Finished courses</span><b>{courses.filter((course) => course.stage === "finished").length}</b></div><div><span>Current focus</span><b>{selectedCourse ? courseTitle(selectedCourse) : "Not set yet"}</b></div></div>}
-          <Button className="continue-button" onClick={() => setView("learn")}><Sparkles size={15} /> Create a personalized course</Button>
-        </Card>}
-      </div>
+        {view === "profile" && <div className="content-grid">
+          <Card className="panel profile-panel">
+            <div className="profile-summary"><ProfileAvatar large /><SectionHeading title="Shravan" /></div>
+            {listError ? <div className="course-list-message"><p role="alert">{listError}</p><Button variant="outline" onClick={reloadCourses}>Reload paths</Button></div>
+              : listLoading ? <p className="course-list-message" role="status">Loading your paths…</p>
+                : <dl className="facts-list">
+                  <div><dt>Courses</dt><dd>{courses.length} in your paths</dd></div>
+                  <div><dt>Finished courses</dt><dd>{courses.filter((course) => course.stage === "finished").length}</dd></div>
+                  <div className="profile-focus"><dt>Current focus</dt><dd>{selectedCourse ? courseTitle(selectedCourse) : "Not set yet"}</dd></div>
+                </dl>}
+            <Button className="panel-action" size="lg" onClick={() => navigate("learn")}><Sparkles /> Create a personalized course</Button>
+          </Card>
+        </div>}
+      </main>
 
-      {step > 0 && <Dialog open onOpenChange={(open) => { if (!open) closeQuestions() }}>
+      {question && <Dialog open onOpenChange={(open) => { if (!open) closeQuestions() }}>
         <DialogContent className="question-modal" showCloseButton={false}>
-          <div className="modal-top"><Button variant="ghost" size="icon" className="modal-back" aria-label="Go back" disabled={creating} onClick={() => step === 1 ? closeQuestions() : setStep(step - 1)}><ArrowLeft size={18} /></Button><span>LET&apos;S MAKE IT YOURS</span><Button variant="ghost" size="icon" className="modal-close" aria-label="Close" disabled={creating} onClick={closeQuestions}><X size={18} /></Button></div>
-          <div className="step-meter"><span style={{ width: `${(step / questions.length) * 100}%` }} /></div>
-          <div className="modal-topic"><Sparkles size={14} /> BUILDING A PATH FOR <b>{topic}</b></div>
-          {step <= questions.length ? <>
-            <div className="question-count">QUESTION {step} OF {questions.length}</div>
-            <DialogHeader className="question-heading">
-              <DialogTitle id="question-title" className="question-title">{questions[step - 1]!.label}</DialogTitle>
-              <DialogDescription className="question-description">{questions[step - 1]!.sub}</DialogDescription>
-            </DialogHeader>
-            <RadioGroup
-              className="answer-list"
-              value={String(answers[step - 1] ?? "")}
-              onValueChange={(value) => setAnswers((current) => { const next = [...current]; next[step - 1] = Number(value); return next })}
-            >{questions[step - 1]!.options.map((option, optionIndex) => <Label key={option} className={`answer-option ${answers[step - 1] === optionIndex ? "answer-selected" : ""}`} htmlFor={`answer-${step}-${optionIndex}`}><span>{option}</span><RadioGroupItem id={`answer-${step}-${optionIndex}`} value={String(optionIndex)} disabled={creating} /></Label>)}</RadioGroup>
-            {notice && <div className="inline-notice" role="alert">{notice}</div>}
-            <Button className="modal-next primary-button" disabled={creating || answers[step - 1] === undefined} onClick={() => step < questions.length ? setStep(step + 1) : generateCourse()}>{creating ? "Creating your course…" : step === questions.length ? <><Sparkles size={16} /> Generate my path</> : <>Next question <ArrowRight size={16} /></>}</Button>
-            <div className="modal-footnote"><Check size={13} /> Takes less than a minute</div>
-          </> : null}
+          <div className="modal-top">
+            {step > 1 && <Button variant="ghost" size="icon-lg" aria-label="Previous question" disabled={creating} onClick={() => setStep(step - 1)}><ArrowLeft /></Button>}
+            <span className="section-kicker">Question {step} of {questions.length}</span>
+            <Button variant="ghost" size="icon-lg" className="modal-close" aria-label="Close" disabled={creating} onClick={closeQuestions}><X /></Button>
+          </div>
+          <Progress className="h-1" value={(step / questions.length) * 100} aria-label="Course setup progress" />
+          <p className="modal-topic">Building a path for <strong>{topic}</strong></p>
+          <DialogHeader>
+            <DialogTitle id="question-title" className="question-title">{question.label}</DialogTitle>
+            <DialogDescription>{question.sub}</DialogDescription>
+          </DialogHeader>
+          <RadioGroup
+            className="answer-list"
+            aria-labelledby="question-title"
+            value={String(answers[step - 1] ?? "")}
+            onValueChange={(value) => setAnswers((current) => { const next = [...current]; next[step - 1] = Number(value); return next })}
+          >{question.options.map((option, optionIndex) => (
+            <AnswerOption key={option} id={`answer-${step}-${optionIndex}`} value={String(optionIndex)}
+              selected={answers[step - 1] === optionIndex} disabled={creating}>{option}</AnswerOption>
+          ))}</RadioGroup>
+          {notice && <p className="inline-notice" role="alert">{notice}</p>}
+          <Button size="lg" disabled={creating || answers[step - 1] === undefined} onClick={() => step < questions.length ? setStep(step + 1) : generateCourse()}>{creating ? "Creating your course…" : step === questions.length ? <><Sparkles /> Generate my path</> : <>Next question <ArrowRight /></>}</Button>
         </DialogContent>
       </Dialog>}
-
-      {notice && step === 0 && <div className="toast" role="alert">{notice}<button aria-label="Dismiss" onClick={() => setNotice("")}><X size={14} /></button></div>}
-    </main>
+    </div>
   )
 }

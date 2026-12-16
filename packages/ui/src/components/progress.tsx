@@ -17,8 +17,9 @@ function Progress({
       className={cn("relative h-2 w-full overflow-hidden rounded-full bg-secondary", className)}
       {...props}
     >
-      <ProgressPrimitive.Track data-slot="progress-track" className="size-full">
+      <ProgressPrimitive.Track render={<span />} data-slot="progress-track" className="block size-full">
         <ProgressPrimitive.Indicator
+          render={<span />}
           data-slot="progress-indicator"
           className={cn("block h-full bg-primary transition-[width]", indicatorClassName)}
           style={{ width: `${safeValue ?? 0}%` }}

@@ -6,7 +6,9 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Card } from "@workspace/ui/components/card"
 import { Label } from "@workspace/ui/components/label"
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group"
+import { RadioGroup } from "@workspace/ui/components/radio-group"
+import { Textarea } from "@workspace/ui/components/textarea"
+import { AnswerOption, SectionHeading, TextActionButton } from "@/components/learning-ui"
 import {
   courseTitle,
   learningApi,
@@ -117,7 +119,7 @@ export function CourseWorkspace({
       <>
         <h3>Answer feedback</h3>
         <AnswerFeedback {...result} />
-        <Button className="primary-button" onClick={() => setResult(undefined)}>Continue</Button>
+        <Button size="lg" onClick={() => setResult(undefined)}>Continue</Button>
       </>
     )
     if (loadError) return (
@@ -126,14 +128,14 @@ export function CourseWorkspace({
         <Button variant="outline" onClick={refresh}>Reload course</Button>
       </>
     )
-    if (!course || snapshot.version !== version) return <p role="status">Loading your course?</p>
+    if (!course || snapshot.version !== version) return <p role="status">Loading your course…</p>
     if (generation?.state === "failed") return (
       <>
         <h3>Course generation paused</h3>
         <p role="alert">{generation.error || "The course service could not finish this step."}</p>
         {generation.retryable && (
-          <Button className="primary-button" disabled={submitting} onClick={() => runAction(() => learningApi.retry(id))}>
-            {submitting ? "Retrying?" : "Retry generation"}
+          <Button size="lg" disabled={submitting} onClick={() => runAction(() => learningApi.retry(id))}>
+            {submitting ? "Retrying…" : "Retry generation"}
           </Button>
         )}
       </>
@@ -147,17 +149,17 @@ export function CourseWorkspace({
         if (reply.trim()) void runAction(() => learningApi.clarify(id, reply.trim()))
       }}>
         <Label htmlFor="course-clarification">{course.clarification}</Label>
-        <textarea id="course-clarification" value={reply} onChange={(event) => setReply(event.target.value)}
+        <Textarea id="course-clarification" value={reply} onChange={(event) => setReply(event.target.value)}
           placeholder="Describe what you'd like to be able to do" rows={3} maxLength={3000} required disabled={submitting} />
-        <Button className="primary-button" type="submit" disabled={!reply.trim() || submitting}>
-          {submitting ? "Submitting?" : "Send reply"}
+        <Button size="lg" type="submit" disabled={!reply.trim() || submitting}>
+          {submitting ? "Submitting…" : "Send reply"}
         </Button>
       </form>
     )
     if (course.stage === "diagnostic") return (
       <>
         <h3>Check your starting point</h3>
-        <p>Answer each question to help tailor your course. You can choose ?I?m not sure? at any point.</p>
+        <p>Answer each question to help tailor your course. You can choose “I’m not sure” at any point.</p>
         <KnowledgeCheck questions={course.diagnostic} submitting={submitting} label="Submit skill check" onSubmit={(answers) =>
           runAction(async () => {
             const attempt = await learningApi.diagnostic(id, answers)
@@ -185,15 +187,10 @@ export function CourseWorkspace({
   }
 
   return (
-    <Card className="detail-panel course-workspace" id="course-workspace">
-      <div className="detail-heading">
-        <div>
-          <span className="section-kicker">YOUR PERSONALIZED COURSE</span>
-          <h2>{title}</h2>
-          {goal && goal !== title && <p>{goal}</p>}
-        </div>
-        {outline.length > 0 && <Badge variant="secondary">{course?.progress}% complete</Badge>}
-      </div>
+    <Card className="panel course-workspace" id="course-workspace">
+      <SectionHeading eyebrow="Your personalized course" title={title}
+        description={goal && goal !== title ? goal : undefined}
+        action={outline.length > 0 && <Badge variant="secondary">{course?.progress}% complete</Badge>} />
 
       <div className="course-workspace-step">
         {renderStep()}
@@ -222,12 +219,12 @@ export function CourseWorkspace({
                           <Badge variant="secondary">{isCurrent ? "Current lesson" : objectiveStatus[objective.status]}</Badge>
                         </div>
                         {lessons?.map((lesson) => (
-                          <Button key={lesson.id} variant="ghost" className="rail-link" aria-pressed={lesson.id === historyId} onClick={() => {
+                          <TextActionButton key={lesson.id} className="lesson-history-action" pressed={lesson.id === historyId} onClick={() => {
                             setHistoryId(lesson.id)
                             document.getElementById("course-workspace")?.scrollIntoView({ behavior: "smooth" })
                           }}>
                             {lesson.title}{lesson.variant === "review" ? " (review)" : ""}
-                          </Button>
+                          </TextActionButton>
                         ))}
                       </div>
                     )
@@ -268,16 +265,15 @@ function KnowledgeCheck({ questions, submitting, label, onSubmit }: {
               const choice = index === question.options.length ? null : index
               const id = `${question.id}-${index}`
               return (
-                <Label key={id} htmlFor={id} className={`answer-option ${answers[question.id] === choice ? "answer-selected" : ""}`}>
-                  <span>{option}</span>
-                  <RadioGroupItem id={id} value={String(choice)} disabled={submitting} />
-                </Label>
+                <AnswerOption key={id} id={id} value={String(choice)} selected={answers[question.id] === choice} disabled={submitting}>
+                  {option}
+                </AnswerOption>
               )
             })}
           </RadioGroup>
         </div>
       ))}
-      <Button className="primary-button" type="submit" disabled={!ready || submitting}>{submitting ? "Submitting…" : label}</Button>
+      <Button size="lg" type="submit" disabled={!ready || submitting}>{submitting ? "Submitting…" : label}</Button>
     </form>
   )
 }
