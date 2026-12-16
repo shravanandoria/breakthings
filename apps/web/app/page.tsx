@@ -1,16 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Button } from "@workspace/ui/components/button"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@workspace/ui/components/accordion"
 import { Badge } from "@workspace/ui/components/badge"
 import { Card } from "@workspace/ui/components/card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog"
 import { Input } from "@workspace/ui/components/input"
-import { Progress } from "@workspace/ui/components/progress"
-import { RadioGroup } from "@workspace/ui/components/radio-group"
+import { Label } from "@workspace/ui/components/label"
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -22,12 +20,11 @@ import {
   Sparkles,
   Target,
   TrendingUp,
-  X,
 } from "lucide-react"
 import { AppHeader, ProfileAvatar, type AppView } from "@/components/app-header"
 import { CourseCard, StartCourseCard } from "@/components/course-card"
 import { CourseWorkspace } from "@/components/course-workspace"
-import { AnswerOption, InfoCard, PageHeading, SectionHeading, TextActionButton } from "@/components/learning-ui"
+import { InfoCard, PageHeading, SectionHeading, TextActionButton } from "@/components/learning-ui"
 import { courseTitle, learningApi, requestError, stageLabel, type CourseRequest, type CourseSummary } from "@/lib/learning-api"
 import type { Course, Module } from "@/lib/learning-types"
 
@@ -80,13 +77,11 @@ const exploreCourses: Omit<Course, "progress">[] = exploreSeeds.map(({ id, topic
 }))
 
 const promptIdeas = ["AI research", "Inference", "AI engineering", "Maths for AI", "Microservices", "System design"]
-const experiences = ["beginner", "some_experience", "experienced"] as const
-const weeklyMinutes = [90, 240, 360]
-const questions = [
-  { label: "What are you working towards?", sub: "We'll shape the projects around what matters to you.", options: ["Grow in my current role", "Prepare for a new role", "Build a project of my own"] },
-  { label: "Where are you starting from?", sub: "No judgement. This helps us find the right pace.", options: ["Just getting started", "I know the basics", "I have hands-on experience"] },
-  { label: "How much time can you make each week?", sub: "Your plan will fit around your real schedule.", options: ["1–2 hours", "3–5 hours", "6+ hours"] },
-]
+const experiences = [
+  { value: "beginner", label: "Beginner" },
+  { value: "some_experience", label: "I know the basics" },
+  { value: "experienced", label: "Advanced" },
+] as const
 
 const pageHeadings = {
   learn: { title: "Make your next skill yours.", description: "Tell us what you want to learn. We'll meet you where you are." },
@@ -101,8 +96,7 @@ export default function Page() {
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState("")
   const [topic, setTopic] = useState("")
-  const [step, setStep] = useState(0)
-  const [answers, setAnswers] = useState<number[]>([])
+  const [setupOpen, setSetupOpen] = useState(false)
   const [activeCourse, setActiveCourse] = useState<string>()
   const [previewId, setPreviewId] = useState(exploreCourses[0]!.id)
   const [openModule, setOpenModule] = useState(0)
@@ -114,7 +108,6 @@ export default function Page() {
   const creationInFlight = useRef(false)
   const selectedCourse = courses.find((course) => course.id === activeCourse) ?? courses[0]
   const preview = exploreCourses.find((course) => course.id === previewId) ?? exploreCourses[0]!
-  const question = questions[step - 1]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -143,38 +136,39 @@ export default function Page() {
     setListRequest((current) => current + 1)
   }
 
-  function closeQuestions() {
+  function closeSetup() {
     if (creationInFlight.current) return
-    setStep(0)
+    setSetupOpen(false)
     setNotice("")
   }
 
   function navigate(nextView: AppView) {
     setView(nextView)
-    closeQuestions()
+    closeSetup()
     window.scrollTo({ top: 0 })
   }
 
-  function beginQuestions(value = topic) {
+  function openSetup(value = topic) {
     const cleanTopic = value.trim()
     if (!cleanTopic) {
       setNotice("Add a learning goal or course link to get started.")
       return
     }
     setTopic(cleanTopic)
-    setAnswers([])
-    setStep(1)
+    setSetupOpen(true)
     setNotice("")
   }
 
-  async function generateCourse() {
+  async function generateCourse(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (creationInFlight.current) return
+    const preferences = new FormData(event.currentTarget)
     const isSource = /^https?:\/\//i.test(topic)
     const request: CourseRequest = {
       ...(isSource ? { source_url: topic } : { goal: topic }),
-      notes: questions[0]!.options[answers[0] ?? -1],
-      experience: experiences[answers[1] ?? -1],
-      weekly_minutes: weeklyMinutes[answers[2] ?? -1],
+      experience: experiences.find(({ value }) => value === preferences.get("experience"))?.value,
+      weekly_minutes: Number(preferences.get("weekly_minutes")),
+      notes: preferences.get("notes")?.toString(),
     }
 
     setCreating(true)
@@ -192,7 +186,7 @@ export default function Page() {
         ...current,
       ])
       setActiveCourse(course.id)
-      setStep(0)
+      setSetupOpen(false)
       setView("paths")
       window.scrollTo({ top: 0 })
     } catch (error) {
@@ -217,7 +211,7 @@ export default function Page() {
   function startFromPreview(courseTopic: string) {
     setView("learn")
     window.scrollTo({ top: 0 })
-    beginQuestions(courseTopic)
+    openSetup(courseTopic)
   }
 
   return (
@@ -230,23 +224,23 @@ export default function Page() {
         {view === "learn" && <Card className="prompt-panel">
           <div className="prompt-main">
             <SectionHeading title="What do you want to get good at?" description="Describe a learning goal or paste a YouTube playlist or Udemy course link." />
-            <form className="prompt-form" onSubmit={(event) => { event.preventDefault(); beginQuestions() }}>
+            <form className="prompt-form" onSubmit={(event) => { event.preventDefault(); openSetup() }}>
               <div className="prompt-input">
                 <MessageSquareText className="prompt-icon" size={18} aria-hidden="true" />
                 <Input id="course-goal" aria-label="Learning goal or course link"
-                  aria-invalid={Boolean(notice && !step)} aria-describedby={notice && !step ? "goal-error" : undefined}
+                  aria-invalid={Boolean(notice && !setupOpen)} aria-describedby={notice && !setupOpen ? "goal-error" : undefined}
                   value={topic} maxLength={3000} onChange={(event) => { setTopic(event.target.value); setNotice("") }}
                   placeholder="e.g. Learn React hooks by building a search form" />
               </div>
               <Button type="submit" size="lg">Build my path <ArrowRight /></Button>
             </form>
-            {notice && !step && <p className="inline-notice" id="goal-error" role="alert">{notice}</p>}
-            <div className="prompt-suggestions"><span>Try</span>{promptIdeas.map((idea) => <Button key={idea} variant="outline" size="sm" onClick={() => beginQuestions(idea)}>{idea}<ArrowUpRight size={12} /></Button>)}</div>
+            {notice && !setupOpen && <p className="inline-notice" id="goal-error" role="alert">{notice}</p>}
+            <div className="prompt-suggestions"><span>Try</span>{promptIdeas.map((idea) => <Button key={idea} variant="outline" size="sm" onClick={() => openSetup(idea)}>{idea}<ArrowUpRight size={12} /></Button>)}</div>
           </div>
           <aside className="prompt-aside" aria-label="Course personalization">
             <span className="info-card-icon tone-lime"><Target size={22} /></span>
             <h3>Your goals. Your pace.</h3>
-            <p>A few quick questions help us tailor your course to your skill level and schedule.</p>
+            <p>Choose your experience level and weekly study time to get a personalized syllabus.</p>
           </aside>
         </Card>}
 
@@ -331,7 +325,7 @@ export default function Page() {
               </dl>
             </InfoCard>}
             <InfoCard title="How your course works" icon={<BookOpen size={18} />} tone="blue">
-              <p>Your skill check sets the starting point. Lessons combine worked examples, hands-on practice, and a check to guide what comes next.</p>
+              <p>Your goal and experience shape the syllabus. Lessons combine worked examples and hands-on practice, with a short check to guide what comes next.</p>
               {view !== "explore" && <TextActionButton onClick={() => navigate("explore")}>Browse course ideas <ArrowRight /></TextActionButton>}
             </InfoCard>
           </aside>
@@ -352,30 +346,43 @@ export default function Page() {
         </div>}
       </main>
 
-      {question && <Dialog open onOpenChange={(open) => { if (!open) closeQuestions() }}>
-        <DialogContent className="question-modal" showCloseButton={false}>
-          <div className="modal-top">
-            {step > 1 && <Button variant="ghost" size="icon-lg" aria-label="Previous question" disabled={creating} onClick={() => setStep(step - 1)}><ArrowLeft /></Button>}
-            <span className="section-kicker">Question {step} of {questions.length}</span>
-            <Button variant="ghost" size="icon-lg" className="modal-close" aria-label="Close" disabled={creating} onClick={closeQuestions}><X /></Button>
-          </div>
-          <Progress className="h-1" value={(step / questions.length) * 100} aria-label="Course setup progress" />
-          <p className="modal-topic">Building a path for <strong>{topic}</strong></p>
-          <DialogHeader>
-            <DialogTitle id="question-title" className="question-title">{question.label}</DialogTitle>
-            <DialogDescription>{question.sub}</DialogDescription>
+      {setupOpen && <Dialog open onOpenChange={(open) => { if (!open) closeSetup() }}>
+        <DialogContent className="course-setup-dialog" showCloseButton={!creating}>
+          <DialogHeader className="pr-8">
+            <DialogTitle className="text-xl">Set up your course</DialogTitle>
+            <DialogDescription className="wrap-anywhere">{topic}</DialogDescription>
           </DialogHeader>
-          <RadioGroup
-            className="answer-list"
-            aria-labelledby="question-title"
-            value={String(answers[step - 1] ?? "")}
-            onValueChange={(value) => setAnswers((current) => { const next = [...current]; next[step - 1] = Number(value); return next })}
-          >{question.options.map((option, optionIndex) => (
-            <AnswerOption key={option} id={`answer-${step}-${optionIndex}`} value={String(optionIndex)}
-              selected={answers[step - 1] === optionIndex} disabled={creating}>{option}</AnswerOption>
-          ))}</RadioGroup>
-          {notice && <p className="inline-notice" role="alert">{notice}</p>}
-          <Button size="lg" disabled={creating || answers[step - 1] === undefined} onClick={() => step < questions.length ? setStep(step + 1) : generateCourse()}>{creating ? "Creating your course…" : step === questions.length ? <><Sparkles /> Generate my path</> : <>Next question <ArrowRight /></>}</Button>
+          <form className="course-setup-form" onSubmit={generateCourse}>
+            <div>
+              <Label htmlFor="course-experience">Experience with this topic</Label>
+              <select id="course-experience" name="experience" defaultValue="" required disabled={creating}>
+                <option value="" disabled>Choose your experience</option>
+                {experiences.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="course-weekly-time">Study time per week</Label>
+              <select id="course-weekly-time" name="weekly_minutes" defaultValue="" required disabled={creating}>
+                <option value="" disabled>Choose your weekly study time</option>
+                <option value="90">1–2 hours</option>
+                <option value="240">3–5 hours</option>
+                <option value="360">6+ hours</option>
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="course-purpose">What are you working toward?</Label>
+              <select id="course-purpose" name="notes" defaultValue="" required disabled={creating}>
+                <option value="" disabled>Choose your focus</option>
+                <option>Grow in my current role</option>
+                <option>Prepare for a new role</option>
+                <option>Build a project of my own</option>
+              </select>
+            </div>
+            {notice && <p className="inline-notice" role="alert">{notice}</p>}
+            <Button type="submit" size="lg" disabled={creating}>
+              {creating ? "Starting syllabus generation…" : <><Sparkles /> Generate syllabus</>}
+            </Button>
+          </form>
         </DialogContent>
       </Dialog>}
     </div>

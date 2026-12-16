@@ -24,8 +24,8 @@ import {
 type CheckResult = { questions: Question[]; feedback: Feedback[] }
 
 const generationMessage = {
-  intake: "Preparing your skill check…",
-  plan: "Building your course outline…",
+  intake: "Preparing your course…",
+  plan: "Building your syllabus…",
   lesson: "Preparing your next lesson…",
 }
 
@@ -146,27 +146,18 @@ export function CourseWorkspace({
     if (course.stage === "clarification" && course.clarification) return (
       <form onSubmit={(event) => {
         event.preventDefault()
-        if (reply.trim()) void runAction(() => learningApi.clarify(id, reply.trim()))
+        if (reply.trim()) void runAction(async () => {
+          await learningApi.clarify(id, reply.trim(), course.clarification_revision)
+          setReply("")
+        })
       }}>
         <Label htmlFor="course-clarification">{course.clarification}</Label>
         <Textarea id="course-clarification" value={reply} onChange={(event) => setReply(event.target.value)}
-          placeholder="Describe what you'd like to be able to do" rows={3} maxLength={3000} required disabled={submitting} />
+          rows={3} maxLength={3000} required disabled={submitting} />
         <Button size="lg" type="submit" disabled={!reply.trim() || submitting}>
-          {submitting ? "Submitting…" : "Send reply"}
+          {submitting ? "Sending…" : "Send reply"}
         </Button>
       </form>
-    )
-    if (course.stage === "diagnostic") return (
-      <>
-        <h3>Check your starting point</h3>
-        <p>Answer each question to help tailor your course. You can choose “I’m not sure” at any point.</p>
-        <KnowledgeCheck questions={course.diagnostic} submitting={submitting} label="Submit skill check" onSubmit={(answers) =>
-          runAction(async () => {
-            const attempt = await learningApi.diagnostic(id, answers)
-            setResult({ questions: course.diagnostic, feedback: attempt.feedback })
-          })
-        } />
-      </>
     )
     if (course.stage === "learning" && currentLesson) return (
       <>
@@ -181,7 +172,7 @@ export function CourseWorkspace({
       </>
     )
     if (course.stage === "finished") {
-      return <p role="status"><Check size={17} /> Course finished. You can revisit your lessons below.</p>
+      return <p role="status"><Check size={17} /> Course finished. You can revisit lessons from the syllabus.</p>
     }
     return <Button variant="outline" onClick={refresh}>Check course status</Button>
   }
@@ -192,14 +183,11 @@ export function CourseWorkspace({
         description={goal && goal !== title ? goal : undefined}
         action={outline.length > 0 && <Badge variant="secondary">{course?.progress}% complete</Badge>} />
 
-      <div className="course-workspace-step">
-        {renderStep()}
-        {actionError && <p role="alert">{actionError}</p>}
-      </div>
-
       {outline.length > 0 && (
-        <>
-          <div className="course-facts"><span><Layers3 size={14} /> Course outline</span></div>
+        <section className="grid gap-3" aria-labelledby="course-syllabus-title">
+          <h3 id="course-syllabus-title" className="flex items-center gap-2 text-sm font-semibold">
+            <Layers3 size={16} aria-hidden="true" /> Syllabus
+          </h3>
           <Accordion className="modules-list" defaultValue={[String(currentLesson?.module_index ?? 0)]}>
             {outline.map((module, moduleIndex) => (
               <AccordionItem className="module" key={moduleIndex} value={String(moduleIndex)}>
@@ -233,8 +221,13 @@ export function CourseWorkspace({
               </AccordionItem>
             ))}
           </Accordion>
-        </>
+        </section>
       )}
+
+      <div className="course-workspace-step">
+        {renderStep()}
+        {actionError && <p role="alert">{actionError}</p>}
+      </div>
     </Card>
   )
 }

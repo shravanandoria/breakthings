@@ -323,7 +323,7 @@
 .course-objective-title strong { font-weight: 550; overflow-wrap: anywhere; }
 .lesson-history-action { margin-block-start: 0.25rem; }
 
-.question-modal {
+.course-setup-dialog {
   width: min(30rem, calc(100% - 2rem));
   max-width: none;
   max-height: calc(100dvh - 2rem);
@@ -333,11 +333,18 @@
 }
 
 [data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: #070a07bd; }
-.modal-top { display: flex; align-items: center; gap: 0.5rem; }
-.modal-close { margin-inline-start: auto; }
-.modal-topic { padding: 0.625rem 0.75rem; border-radius: var(--radius-md); background: var(--secondary); color: var(--muted-foreground); overflow-wrap: anywhere; }
-.modal-topic strong { color: var(--foreground); font-weight: 600; }
-.question-title { font-size: 1.25rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.025em; }
+.course-setup-form, .course-setup-form > div { display: grid; gap: 0.875rem; }
+.course-setup-form > div { gap: 0.5rem; }
+.course-setup-form select {
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--foreground);
+}
+.course-setup-form select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.course-setup-form select:disabled { opacity: 0.6; }
 .answer-list { display: grid; gap: 0.5rem; }
 .answer-option {
   display: grid;

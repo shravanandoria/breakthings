@@ -1,4 +1,4 @@
-export type CourseStage = "intake" | "clarification" | "diagnostic" | "planning" | "learning" | "finished"
+export type CourseStage = "intake" | "clarification" | "planning" | "learning" | "finished"
 
 export type CourseSummary = {
   id: string
@@ -60,16 +60,15 @@ export type CourseDetail = CourseSummary & {
     error: string | null
   } | null
   clarification: string | null
-  diagnostic: Question[]
+  clarification_revision: number | null
   lesson: Lesson | null
   lessons: LessonSummary[]
 }
 
 export const stageLabel: Record<CourseStage, string> = {
-  intake: "Getting started",
+  intake: "Preparing course",
   clarification: "Goal clarification",
-  diagnostic: "Skill check",
-  planning: "Building your path",
+  planning: "Building syllabus",
   learning: "In progress",
   finished: "Finished",
 }
@@ -127,8 +126,8 @@ export const learningApi = {
   list: (signal: AbortSignal) => request<{ courses: CourseSummary[] }>(coursesPath, { signal }),
   create: (body: CourseRequest, key: string) => post<CoursePosition>(coursesPath, body, key),
   detail: (id: string, signal: AbortSignal) => request<CourseDetail>(`${coursesPath}/${id}`, { signal }),
-  clarify: (id: string, reply: string) => post<CoursePosition>(`${coursesPath}/${id}/clarification`, { reply }),
-  diagnostic: (id: string, answers: Answers) => post<Attempt>(`${coursesPath}/${id}/diagnostic`, { answers }),
+  clarify: (id: string, reply: string, revision: number | null) =>
+    post<CoursePosition>(`${coursesPath}/${id}/clarification`, { reply, clarification_revision: revision }),
   lesson: (id: string, lessonId: string, signal: AbortSignal) =>
     request<{ lesson: Lesson; feedback: Feedback[] | null }>(`${coursesPath}/${id}/lessons/${lessonId}`, { signal }),
   attempt: (id: string, lessonId: string, answers: Answers) =>
